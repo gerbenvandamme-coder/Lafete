@@ -15,6 +15,7 @@
   const META = {
     undercover: { name: 'Undercover', tag: 'Iedereen krijgt een woord. Eén iemand heeft een net ander woord.', icon: 'undercover', color: '#6fe0a0' },
     saboteur: { name: 'Saboteur', tag: 'Teken samen een geheim woord, lijn per lijn. Wie tekent er naast?', icon: 'saboteur', color: '#6cb8ff' },
+    pictionary: { name: 'Teken & Beeld uit', tag: 'Teken of beeld een opdracht uit. Wie raadt het eerst?', icon: 'spec-nar', color: '#b49cff' },
     golflengte: { name: 'Golflengte', tag: 'Eén hint. De groep schuift naar het verborgen doel.', icon: 'golflengte', color: '#ffad6b' },
     blackstories: { name: 'Black Story', tag: 'Los een duister verhaal op met alleen ja- of nee-vragen.', icon: 'blackstory', color: '#ff8fb8' },
     dilemma: { name: 'Het Dilemma', tag: 'Stem in het geheim ja of nee en raad hoeveel er ja zeiden.', icon: 'dilemma', color: '#ffd166' }
