@@ -7,7 +7,7 @@
      prompt types (objecten, activiteiten, ...) and themes (feest, natuur, ...). */
 
   const LG = window.LG;
-  const $ = LG.$, h = LG.h, store = LG.store, ui = LG.ui;
+  const $ = LG.$, $$ = LG.$$, h = LG.h, store = LG.store, ui = LG.ui;
 
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 20;
@@ -39,12 +39,26 @@
       </div>
       <div class="pic-board glass" id="pic-board">
         <canvas id="pic-canvas" aria-label="Tekenvlak"></canvas>
-        <button type="button" class="icon-btn mini pic-clear" id="pic-clear" aria-label="Tekening wissen"><svg class="ic"><use href="#i-trash"/></svg></button>
         <div class="pic-act" id="pic-act"><img src="assets/icons/spec-nar.webp" alt=""><span>Beeld uit! Geen woorden, geen geluid.</span></div>
         <div class="pic-up" id="pic-up" hidden>
           <span class="eyebrow">TIJD OM! HET WAS</span>
           <strong id="pic-upword"></strong>
         </div>
+      </div>
+      <div class="pic-tools glass-lite" id="pic-tools" role="toolbar" aria-label="Tekengereedschap">
+        <div class="pt-row">
+          <div class="pt-group" role="radiogroup" aria-label="Gereedschap">
+            <button type="button" class="pt-btn" data-tool="pen" role="radio" aria-checked="true" aria-label="Potlood"><svg class="ic"><use href="#i-pen"/></svg></button>
+            <button type="button" class="pt-btn" data-tool="eraser" role="radio" aria-checked="false" aria-label="Gom"><svg class="ic"><use href="#i-eraser"/></svg></button>
+          </div>
+          <div class="pt-group pt-sizes" id="pic-sizes" role="radiogroup" aria-label="Dikte"></div>
+          <div class="pt-group">
+            <button type="button" class="pt-btn" id="pic-undo" aria-label="Ongedaan maken"><svg class="ic"><use href="#i-undo"/></svg></button>
+            <button type="button" class="pt-btn" id="pic-redo" aria-label="Opnieuw"><svg class="ic"><use href="#i-redo"/></svg></button>
+            <button type="button" class="pt-btn danger" id="pic-clear" aria-label="Alles wissen"><svg class="ic"><use href="#i-trash"/></svg></button>
+          </div>
+        </div>
+        <div class="pt-colors" id="pic-colors" role="radiogroup" aria-label="Kleur"></div>
       </div>
       <div class="pic-actions">
         <button type="button" class="btn pic-peek" id="pic-peek"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg><span id="pic-peekword">SPIEK</span></button>
@@ -243,8 +257,11 @@
     $('#pic-peekword').textContent = 'SPIEK';
     $('#pic-skip').innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg>NIET GERADEN';
     ui.show('pic-play');
-    clearCanvas();
-    requestAnimationFrame(sizeCanvas);
+    $('#pic-tools').hidden = t.mode !== 'draw';
+    pad.reset();
+    // The screen springs in with a transform; measure again once it has settled.
+    requestAnimationFrame(() => pad.resize());
+    LG.later(() => pad.resize(), 650);
     startTimer();
   }
 
@@ -328,48 +345,57 @@
   }
 
   /* ----- drawing board ----- */
-  let ctx = null, drawing = false, last = null;
-  function sizeCanvas() {
-    const c = $('#pic-canvas');
-    const r = c.getBoundingClientRect();
-    if (!r.width) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    c.width = Math.round(r.width * dpr);
-    c.height = Math.round(r.height * dpr);
-    ctx = c.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#f3f7f4';
+  const COLORS = [
+    ['#1d1d24', 'Zwart'], ['#6b6f7a', 'Grijs'], ['#ffffff', 'Wit'], ['#8a5a3b', 'Bruin'], ['#f2c6a0', 'Huidskleur'],
+    ['#e63946', 'Rood'], ['#ff7b2e', 'Oranje'], ['#ffc93c', 'Geel'], ['#8bd346', 'Lichtgroen'], ['#2a9d5c', 'Groen'],
+    ['#2ec4b6', 'Turkoois'], ['#4cc9f0', 'Lichtblauw'], ['#2f5fd0', 'Blauw'], ['#7b4fd6', 'Paars'], ['#f06bb5', 'Roze']
+  ];
+  const SIZES = [['Fijn', 0.005], ['Normaal', 0.011], ['Dik', 0.022], ['Extra dik', 0.042]];
+  let pad = null;
+
+  function syncTools() {
+    if (!pad) return;
+    $$('#pic-tools [data-tool]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tool === pad.tool)));
+    $$('#pic-sizes .pt-btn').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.size) === pad.size)));
+    $$('#pic-colors .pt-sw').forEach((b) => b.setAttribute('aria-checked', String(pad.tool === 'pen' && b.dataset.color === pad.color)));
+    const custom = $('#pic-custom');
+    const isCustom = pad.tool === 'pen' && !COLORS.some((c) => c[0] === pad.color);
+    custom.parentNode.setAttribute('aria-checked', String(isCustom));
+    if (isCustom) custom.parentNode.style.setProperty('--sw', pad.color);
+    $('#pic-tools').style.setProperty('--ink-now', pad.tool === 'eraser' ? '#9aa0ad' : pad.color);
+    $('#pic-undo').disabled = !pad.canUndo();
+    $('#pic-redo').disabled = !pad.canRedo();
+    $('#pic-clear').disabled = pad.isEmpty();
   }
-  function clearCanvas() {
-    const c = $('#pic-canvas');
-    if (ctx) ctx.clearRect(0, 0, c.width, c.height);
-  }
-  function pos(e) {
-    const r = $('#pic-canvas').getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  }
+
   function bindCanvas() {
-    const c = $('#pic-canvas');
-    c.addEventListener('pointerdown', (e) => {
-      if (!ctx) sizeCanvas();
-      drawing = true;
-      last = pos(e);
-      try { c.setPointerCapture(e.pointerId); } catch (err) { /* not supported */ }
-      ctx.beginPath(); ctx.arc(last.x, last.y, 2.5, 0, Math.PI * 2); ctx.fillStyle = '#f3f7f4'; ctx.fill();
+    pad = LG.createSketch($('#pic-board'), $('#pic-canvas'), syncTools);
+    const sizes = $('#pic-sizes');
+    SIZES.forEach((s) => {
+      sizes.appendChild(h('button', {
+        type: 'button', class: 'pt-btn', role: 'radio', 'aria-label': s[0], 'data-size': String(s[1]),
+        style: '--d:' + Math.round(4 + s[1] * 520) + 'px',
+        onclick: () => { pad.setSize(s[1]); if (pad.tool !== 'eraser') pad.setTool('pen'); LG.buzz(6); syncTools(); }
+      }, h('i', { class: 'pt-dot' })));
     });
-    c.addEventListener('pointermove', (e) => {
-      if (!drawing || !ctx) return;
-      const p = pos(e);
-      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
-      last = p;
+    const colors = $('#pic-colors');
+    COLORS.forEach((c) => {
+      colors.appendChild(h('button', {
+        type: 'button', class: 'pt-sw', role: 'radio', 'aria-label': c[1], 'data-color': c[0], style: '--sw:' + c[0],
+        onclick: () => { pad.setColor(c[0]); LG.buzz(6); syncTools(); }
+      }));
     });
-    const end = () => { drawing = false; };
-    c.addEventListener('pointerup', end);
-    c.addEventListener('pointercancel', end);
-    window.addEventListener('resize', () => { if (ui.current() === 'pic-play') sizeCanvas(); });
+    // Any other colour: the system colour picker behind a rainbow swatch.
+    const input = h('input', { type: 'color', id: 'pic-custom', value: '#ff3d7f', 'aria-label': 'Eigen kleur kiezen' });
+    input.addEventListener('input', () => { pad.setColor(input.value); syncTools(); });
+    input.addEventListener('click', () => { pad.setColor(input.value); syncTools(); });
+    colors.appendChild(h('label', { class: 'pt-sw pt-custom', role: 'radio', title: 'Alle kleuren' }, input));
+
+    $$('#pic-tools [data-tool]').forEach((b) => b.addEventListener('click', () => { pad.setTool(b.dataset.tool); LG.buzz(6); syncTools(); }));
+    $('#pic-undo').addEventListener('click', () => { pad.undo(); LG.buzz(8); });
+    $('#pic-redo').addEventListener('click', () => { pad.redo(); LG.buzz(8); });
+    $('#pic-clear').addEventListener('click', () => { pad.clear(); LG.buzz(12); ui.toast('Gewist. Tik op ongedaan maken om terug te halen.'); });
+    syncTools();
   }
 
   /* ----- end ----- */
@@ -410,7 +436,6 @@
     $('#pic-stop').addEventListener('click', stop);
     $('#pic-got').addEventListener('click', guessed);
     $('#pic-skip').addEventListener('click', skip);
-    $('#pic-clear').addEventListener('click', () => { clearCanvas(); LG.buzz(8); });
     $('#pic-wback').addEventListener('click', () => { if (game) { ui.show('pic-play', { back: true }); if (cfg.timer && game.left > 0) startTimerResume(); } });
     // Peek: hold to see the prompt again (performer only).
     const peek = $('#pic-peek');

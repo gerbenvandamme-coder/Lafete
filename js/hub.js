@@ -8,6 +8,7 @@
   const LG = window.LG;
   const h = LG.h, $ = LG.$, $$ = LG.$$, store = LG.store, ui = LG.ui;
   const ICON = (name) => 'assets/icons/' + name + '.webp';
+  const GRID = window.matchMedia('(min-width:700px)');
   let rosterReturn = 'hub';
   let editMode = false;
 
@@ -48,6 +49,7 @@
         <span class="today-head"><img src="${ICON('spelers')}" alt=""><span class="eyebrow">Vandaag spelen mee</span></span>
         <span class="today-body" id="hubTodayBody"></span>
       </button>
+      <div class="hub-sec"><h2 class="eyebrow">Kies een spel</h2><span class="hub-hint">Tik op een kaart om te starten</span></div>
       <div class="rail" id="gameRail" aria-label="Spellen"></div>
     </div>
   </section>
@@ -141,7 +143,7 @@
         h('span', { class: 'ggo', 'aria-hidden': 'true' }, LG.icon('play'))
       );
       const choose = () => {
-        if (i !== activeCard) { scrollToCard(i); return; }
+        if (!GRID.matches && i !== activeCard) { scrollToCard(i); return; }
         LG.restart(icon, 'wiggle');
         LG.restart(card, 'chosen');
         LG.buzz(10);
@@ -181,6 +183,12 @@
     railFrame = 0;
     const rail = $('#gameRail');
     if (!rail || !cards.length) return;
+    // Tablet / desktop: a calm grid where every card is live; no tilt, no snap.
+    if (GRID.matches) {
+      cards.forEach((c) => { c.el.style.transform = ''; c.el.style.opacity = ''; c.el.classList.add('act'); });
+      activeCard = -1;
+      return;
+    }
     const st = step();
     const pos = rail.scrollTop / st;
     cards.forEach((c, i) => {
